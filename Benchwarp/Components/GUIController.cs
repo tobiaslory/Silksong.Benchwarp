@@ -2,7 +2,10 @@
 using Benchwarp.Doors;
 using Benchwarp.Events;
 using Benchwarp.Util;
+using System;
 using System.Collections.ObjectModel;
+using System.Linq;
+using System.Reflection;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -266,15 +269,7 @@ public class GUIController : MonoBehaviour
 
 
         cfgmgrBtn = BuildButton(benchMenuCanvas, "Config", -10, -10, new Vector2(1, 1));
-        try
-        {
-            var cfgmgr = FindAnyObjectByType<ConfigurationManager.ConfigurationManager>();
-            cfgmgrBtn.GetComponent<Button>().onClick.AddListener(() => cfgmgr.DisplayingWindow ^= true);
-        }
-        catch (Exception e)
-        {
-            LogError(e);
-        }
+        TryBindConfigManagerToggle(cfgmgrBtn);
 
 
         nextPageBtn = BuildButton(benchMenuCanvas, "Page ", -10, -(20 + btnHeight), new Vector2(1, 1), true, BenchwarpPlugin.SharedSettings.GetHotkey("NP"));
@@ -321,15 +316,7 @@ public class GUIController : MonoBehaviour
         doorSelectPrevButton.GetComponent<Button>().onClick.AddListener(doorSelector.LastEntered);
 
         cfgmgrBtn = BuildButton(doorMenuCanvas, "Config", -10, -10, new Vector2(1, 1));
-        try
-        {
-            var cfgmgr = FindAnyObjectByType<ConfigurationManager.ConfigurationManager>();
-            cfgmgrBtn.GetComponent<Button>().onClick.AddListener(() => cfgmgr.DisplayingWindow ^= true);
-        }
-        catch (Exception e)
-        {
-            LogError(e);
-        }
+        TryBindConfigManagerToggle(cfgmgrBtn);
 
         GameObject areaDropdown = BuildButton(doorMenuCanvas, "Areas", 11 * (btnOffsetX + btnWidth), -btnOffsetY, TopLeftCorner);
         DropdownRadioSwitch areaSwitch = areaDropdown.AddComponent<DropdownRadioSwitch>();
@@ -461,6 +448,58 @@ public class GUIController : MonoBehaviour
             DontDestroyOnLoad(GUIObj);
 
             return _instance;
+        }
+    }
+
+    private void TryBindConfigManagerToggle(GameObject button)
+    {
+        try
+        {
+            Action? toggle = ConfigurationManagerBridge.CreateToggleAction();
+            if (toggle == null) return;
+
+            button.GetComponent<Button>().onClick.AddListener(() => toggle());
+        }
+        catch (Exception e)
+        {
+            LogError(e);
+        }
+    }
+
+    private static class ConfigurationManagerBridge
+    {
+        private const string TypeName = "ConfigurationManager.ConfigurationManager, ConfigurationManager";
+        private static readonly BindingFlags PropertyFlags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        private static Type? cachedType;
+        private static PropertyInfo? displayingWindow;
+
+        public static Action? CreateToggleAction()
+        {
+            Type? managerType = cachedType ??= Type.GetType(TypeName);
+            if (managerType == null) return null;
+
+            displayingWindow ??= managerType.GetProperty("DisplayingWindow", PropertyFlags);
+            PropertyInfo? property = displayingWindow;
+            if (property == null || property.PropertyType != typeof(bool) || !property.CanRead || !property.CanWrite)
+            {
+                return null;
+            }
+
+            return () =>
+            {
+                Component? instance = FindInstance(managerType);
+                if (instance == null) return;
+
+                bool currentValue = (bool)(property.GetValue(instance) ?? false);
+                property.SetValue(instance, !currentValue);
+            };
+        }
+
+        private static Component? FindInstance(Type managerType)
+        {
+            return Resources.FindObjectsOfTypeAll(managerType)
+                .OfType<Component>()
+                .FirstOrDefault();
         }
     }
 }

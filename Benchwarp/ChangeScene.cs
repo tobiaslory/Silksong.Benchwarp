@@ -9,21 +9,21 @@ public static class ChangeScene
 {
     public static void WarpToRespawn()
     {
-        GameManager gm = GameManager.instance;
+        IGameManagerAdapter? gm = ChangeSceneDependencies.Current.GameManager;
         if (gm == null)
         {
             LogError($"{nameof(WarpToRespawn)} called while GameManager is null, aborting...");
             return;
         }
-        ModEvents.InvokeOnBenchwarp();
-        
-        PlayerData.instance.atBench = false;
+        ChangeSceneDependencies.Current.Events.InvokeOnBenchwarp();
+
+        ChangeSceneDependencies.Current.PlayerData.AtBench = false;
 
         gm.SaveGame((worked) =>
         {
             if (worked)
             {
-                gm.LoadGameFromUI(gm.profileID);
+                gm.LoadGameFromUI(gm.ProfileID);
             }
         });
 
@@ -38,7 +38,8 @@ public static class ChangeScene
             LogError($"{nameof(WarpToRespawn)} called while GameManager is null, aborting...");
             return;
         }
-        ModEvents.InvokeOnDoorwarp(room, gate);
+        IModEventAdapter events = ChangeSceneDependencies.Current.Events;
+        events.InvokeOnDoorwarp(room, gate);
         BenchwarpPlugin.Instance.StartCoroutine(DoWarpToDoor(room, gate));
     }
 
@@ -74,7 +75,7 @@ public static class ChangeScene
 
         void Warp()
         {
-            IObstacleHandler handler = ModEvents.DoorwarpObstacleHandler;
+            IObstacleHandler handler = ChangeSceneDependencies.Current.Events.DoorwarpObstacleHandler;
             handler.BeforeTransition(room, gate);
             
             GameManager.instance.BeginSceneTransition(new DoorwarpSceneLoadInfo(handler, room, gate)
