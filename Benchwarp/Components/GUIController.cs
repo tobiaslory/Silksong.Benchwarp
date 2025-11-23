@@ -22,6 +22,7 @@ public class GUIController : MonoBehaviour
     public static readonly Vector2 TopLeftCorner = new Vector2(0, 1);
 
     public GameObject warpButton;
+    private Button? warpButtonComponent;
     public GameObject setStartButton;
     public GameObject cfgmgrBtn;
     public GameObject nextPageBtn;
@@ -256,7 +257,10 @@ public class GUIController : MonoBehaviour
         ResetBuildParameters();
 
         warpButton = BuildButton(benchMenuCanvas, "Warp", btnOffsetX, -btnOffsetY, TopLeftCorner, true, BenchwarpPlugin.SharedSettings.GetHotkey("LB")); //Warp Button
-        warpButton.GetComponent<Button>().onClick.AddListener(ChangeScene.WarpToRespawn);
+        warpButtonComponent = warpButton.GetComponent<Button>();
+        warpButtonComponent.onClick.AddListener(ChangeScene.WarpToRespawn);
+        ChangeScene.OnBenchwarpAvailabilityChanged += OnBenchwarpAvailabilityChanged;
+        OnBenchwarpAvailabilityChanged(ChangeScene.CanWarpToRespawn);
 
         setStartButton = BuildButton(benchMenuCanvas, "Set Start", btnOffsetX, -btnOffsetY * 2 - btnHeight, TopLeftCorner, true, BenchwarpPlugin.SharedSettings.GetHotkey("SB")); //Set Start
         setStartButton.GetComponent<Button>().onClick.AddListener(BenchListModifiers.MenuSetToStart);
@@ -442,6 +446,19 @@ public class GUIController : MonoBehaviour
             dropdown.open = TempToggleDir;
             dropdown.DropdownInteract(TempToggleDir);
         }
+    }
+
+    private void OnBenchwarpAvailabilityChanged(bool canWarp)
+    {
+        if (warpButtonComponent != null)
+        {
+            warpButtonComponent.interactable = canWarp;
+        }
+    }
+
+    private void OnDestroy()
+    {
+        ChangeScene.OnBenchwarpAvailabilityChanged -= OnBenchwarpAvailabilityChanged;
     }
 
     public static GUIController Instance

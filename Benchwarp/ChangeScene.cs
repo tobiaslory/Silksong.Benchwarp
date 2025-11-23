@@ -2,11 +2,23 @@
 using Benchwarp.Doors.Obstacles;
 using Benchwarp.Events;
 using UnityEngine.SceneManagement;
+using System;
 
 namespace Benchwarp;
 
 public static class ChangeScene
 {
+    private static bool benchWarpInProgress;
+
+    public static bool CanWarpToRespawn => !benchWarpInProgress;
+
+    public static event Action<bool>? OnBenchwarpAvailabilityChanged;
+
+    static ChangeScene()
+    {
+        SceneManager.activeSceneChanged += OnActiveSceneChanged;
+    }
+
     public static void WarpToRespawn()
     {
         GameManager gm = GameManager.instance;
@@ -15,17 +27,46 @@ public static class ChangeScene
             LogError($"{nameof(WarpToRespawn)} called while GameManager is null, aborting...");
             return;
         }
+        if (!CanWarpToRespawn)
+        {
+            LogWarn($"{nameof(WarpToRespawn)} requested while a previous warp is still pending. Ignoring duplicate request.");
+            return;
+        }
+
+        SetBenchwarpInProgress(true);
         ModEvents.InvokeOnBenchwarp();
         
         PlayerData.instance.atBench = false;
 
-        gm.SaveGame((worked) =>
+        try
         {
-            if (worked)
+            gm.SaveGame((worked) =>
             {
-                gm.LoadGameFromUI(gm.profileID);
-            }
-        });
+                if (worked)
+                {
+                    try
+                    {
+                        gm.LoadGameFromUI(gm.profileID);
+                    }
+                    catch (Exception e)
+                    {
+                        LogError($"Error during {nameof(gm.LoadGameFromUI)} after bench warp:\n{e}");
+                        SetBenchwarpInProgress(false);
+                    }
+                }
+                else
+                {
+                    LogError("SaveGame reported failure while attempting to bench warp.");
+                    SetBenchwarpInProgress(false);
+                }
+            });
+        }
+        catch (Exception e)
+        {
+            LogError($"Error while attempting to save game for bench warp:\n{e}");
+            SetBenchwarpInProgress(false);
+            return;
+        }
 
         gm.PauseGameToggle(false);
     }
@@ -103,6 +144,31 @@ public static class ChangeScene
             GameManager.instance.sceneLoad.ActivationComplete -= ActivationComplete;
             Scene newScene = SceneManager.GetActiveScene();
             handler.OnSceneChange(newScene, room, gate);
+        }
+    }
+
+    private static void OnActiveSceneChanged(Scene _, Scene __)
+    {
+        if (!benchWarpInProgress) return;
+        SetBenchwarpInProgress(false);
+    }
+
+    private static void SetBenchwarpInProgress(bool value)
+    {
+        if (benchWarpInProgress == value) return;
+        benchWarpInProgress = value;
+        NotifyBenchwarpAvailability();
+    }
+
+    private static void NotifyBenchwarpAvailability()
+    {
+        try
+        {
+            OnBenchwarpAvailabilityChanged?.Invoke(!benchWarpInProgress);
+        }
+        catch (Exception e)
+        {
+            LogError($"Error notifying listeners of bench warp availability change:\n{e}");
         }
     }
 }
